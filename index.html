@@ -1,1 +1,811 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sistem Penilaian PKL</title>
 
+<!-- SheetJS: baca file Excel (.xlsx/.xls) -->
+<script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body { font-family:'Segoe UI',Tahoma,Verdana,sans-serif; background:#f0f2f5; color:#333; line-height:1.6; }
+
+/* ===== HEADER ===== */
+.header { background:linear-gradient(135deg,#1a237e,#283593,#3949ab); color:#fff; padding:25px 20px; text-align:center; box-shadow:0 4px 15px rgba(0,0,0,.2); position:relative; }
+.header h1 { font-size:1.9rem; }
+.header p { opacity:.9; }
+.header .logo-icon { font-size:2.6rem; }
+.btn-admin { position:absolute; top:20px; right:20px; background:rgba(255,255,255,.15); color:#fff; border:2px solid rgba(255,255,255,.5); padding:8px 18px; border-radius:25px; cursor:pointer; font-weight:600; transition:.3s; font-size:.9rem; }
+.btn-admin:hover { background:#fff; color:#1a237e; }
+.btn-admin.on { background:#ffc107; color:#1a237e; border-color:#ffc107; }
+
+/* ===== NAV ===== */
+.nav { background:#fff; box-shadow:0 2px 5px rgba(0,0,0,.1); display:flex; justify-content:center; gap:5px; flex-wrap:wrap; position:sticky; top:0; z-index:100; padding:0 20px; }
+.nav a { text-decoration:none; color:#1a237e; padding:15px 22px; font-weight:600; font-size:.92rem; border-bottom:3px solid transparent; transition:.3s; cursor:pointer; }
+.nav a:hover, .nav a.active { border-bottom-color:#1a237e; background:#e8eaf6; }
+.nav a.admin-only { display:none; color:#b71c1c; }
+body.admin-mode .nav a.admin-only { display:block; }
+
+.container { max-width:1100px; margin:30px auto; padding:0 20px; }
+.section { display:none; animation:fadeIn .4s ease; }
+.section.active { display:block; }
+@keyframes fadeIn { from{opacity:0;transform:translateY(15px);} to{opacity:1;transform:translateY(0);} }
+
+/* ===== CARD ===== */
+.card { background:#fff; border-radius:12px; padding:30px; margin-bottom:25px; box-shadow:0 2px 12px rgba(0,0,0,.08); border-left:5px solid #1a237e; }
+.card.admin-card { border-left-color:#b71c1c; }
+.card h2 { color:#1a237e; margin-bottom:20px; font-size:1.35rem; display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+
+.form-group { margin-bottom:20px; }
+.form-group label { display:block; font-weight:600; margin-bottom:8px; color:#444; font-size:.95rem; }
+.required { color:#e53935; }
+.form-row { display:grid; grid-template-columns:1fr 1fr; gap:20px; }
+.filter-info { display:inline-flex; align-items:center; gap:5px; background:#e8eaf6; color:#1a237e; padding:3px 12px; border-radius:20px; font-size:.78rem; font-weight:700; margin-left:8px; }
+
+/* ===== SEARCHABLE COMBOBOX (untuk ribuan data) ===== */
+.searchable-select { position:relative; }
+.ss-input { width:100%; padding:12px 40px 12px 15px; border:2px solid #ddd; border-radius:8px; font-size:1rem; background:#fafafa; transition:.3s; }
+.ss-input:focus { outline:none; border-color:#1a237e; background:#fff; }
+.ss-arrow { position:absolute; right:14px; top:12px; color:#888; pointer-events:none; }
+.ss-dropdown { position:absolute; top:calc(100% + 4px); left:0; right:0; background:#fff; border:2px solid #1a237e; border-radius:8px; max-height:260px; overflow-y:auto; z-index:50; display:none; box-shadow:0 8px 20px rgba(0,0,0,.15); }
+.ss-dropdown.open { display:block; }
+.ss-option { padding:10px 15px; cursor:pointer; font-size:.95rem; border-bottom:1px solid #f0f0f0; }
+.ss-option:hover, .ss-option.hl { background:#e8eaf6; }
+.ss-option mark { background:#ffe082; color:#333; border-radius:2px; }
+.ss-empty, .ss-more { padding:10px 15px; color:#999; font-size:.85rem; text-align:center; }
+.ss-more { background:#fafafa; border-top:1px solid #eee; }
+
+/* ===== INDIKATOR ===== */
+.indikator-list { list-style:none; }
+.indikator-item { display:flex; align-items:center; padding:15px 20px; margin-bottom:10px; background:#f8f9fa; border-radius:10px; border:2px solid #e0e0e0; transition:.3s; cursor:pointer; }
+.indikator-item:hover { border-color:#1a237e; background:#e8eaf6; }
+.indikator-item.selected { border-color:#1a237e; background:#e8eaf6; }
+.indikator-item input[type=checkbox] { width:22px; height:22px; margin-right:15px; accent-color:#1a237e; cursor:pointer; }
+.indikator-label { font-weight:700; font-size:1.1rem; min-width:30px; }
+.indikator-desc { flex:1; color:#666; font-size:.9rem; margin-left:10px; }
+.indikator-score { font-weight:700; font-size:1.1rem; color:#1a237e; }
+
+.total-section { background:linear-gradient(135deg,#1a237e,#3949ab); color:#fff; border-radius:12px; padding:25px 30px; display:flex; justify-content:space-between; align-items:center; margin-top:20px; }
+.total-label { font-size:1.2rem; font-weight:600; }
+.total-max { font-size:.9rem; opacity:.8; }
+.total-value { font-size:2.5rem; font-weight:700; text-align:right; }
+
+.grade-badge { display:inline-block; padding:8px 25px; border-radius:25px; font-weight:700; font-size:1.1rem; margin-top:10px; }
+.grade-A{background:#4caf50;color:#fff}.grade-B{background:#2196f3;color:#fff}.grade-C{background:#ff9800;color:#fff}.grade-D{background:#ff5722;color:#fff}.grade-E{background:#f44336;color:#fff}
+
+/* ===== BUTTONS ===== */
+.btn { padding:12px 25px; border:none; border-radius:8px; font-size:.95rem; font-weight:600; cursor:pointer; transition:.3s; display:inline-flex; align-items:center; gap:6px; }
+.btn-primary{background:#1a237e;color:#fff}.btn-primary:hover{background:#283593}
+.btn-success{background:#4caf50;color:#fff}.btn-success:hover{background:#388e3c}
+.btn-danger{background:#f44336;color:#fff}.btn-danger:hover{background:#d32f2f}
+.btn-warning{background:#ff9800;color:#fff}.btn-warning:hover{background:#f57c00}
+.btn-outline{background:transparent;color:#1a237e;border:2px solid #1a237e}.btn-outline:hover{background:#1a237e;color:#fff}
+.btn-sm{padding:7px 14px;font-size:.85rem}
+.btn-group{display:flex;gap:10px;margin-top:20px;flex-wrap:wrap}
+
+/* ===== TABLE ===== */
+.table-wrapper{overflow-x:auto;border-radius:10px;border:1px solid #e0e0e0}
+table{width:100%;border-collapse:collapse;min-width:600px}
+thead{background:#1a237e;color:#fff}
+th{padding:14px 10px;text-align:center;font-size:.9rem;font-weight:600}
+td{padding:12px 10px;text-align:center;border-bottom:1px solid #eee;font-size:.95rem}
+tbody tr:hover{background:#f5f5f5}
+tbody tr:nth-child(even){background:#fafafa}
+.score-cell{font-weight:700;font-size:1.05rem}
+.score-A{color:#4caf50}.score-B{color:#2196f3}.score-C{color:#ff9800}.score-D{color:#ff5722}.score-E{color:#f44336}
+
+/* ===== UPLOAD / DROPZONE ===== */
+.dropzone { border:3px dashed #1a237e; border-radius:12px; padding:30px; text-align:center; background:#f8f9ff; cursor:pointer; transition:.3s; margin-bottom:15px; }
+.dropzone:hover, .dropzone.dragover { background:#e8eaf6; border-color:#3949ab; }
+.dropzone .dz-icon { font-size:2.5rem; margin-bottom:10px; }
+.dropzone p { color:#555; font-size:.9rem; }
+.dropzone input[type=file] { display:none; }
+.import-preview { background:#fff3e0; border:1px solid #ff9800; border-radius:8px; padding:15px; margin-top:10px; font-size:.9rem; display:none; }
+.import-preview.show { display:block; }
+.import-preview .preview-list { max-height:150px; overflow-y:auto; font-family:monospace; font-size:.85rem; margin-top:8px; background:#fff; padding:8px; border-radius:5px; }
+
+textarea.bulk { width:100%; padding:12px; border:2px solid #ddd; border-radius:8px; font-family:monospace; font-size:.9rem; resize:vertical; }
+textarea.bulk:focus { outline:none; border-color:#1a237e; }
+
+.data-count { display:inline-block; background:#e8eaf6; color:#1a237e; padding:3px 12px; border-radius:20px; font-size:.8rem; font-weight:700; margin-left:8px; }
+
+/* ===== STATS ===== */
+.stats-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:20px; margin-bottom:25px; }
+.stat-card { background:#fff; border-radius:12px; padding:25px; text-align:center; box-shadow:0 2px 12px rgba(0,0,0,.08); border-top:4px solid #1a237e; }
+.stat-card .stat-number { font-size:2.3rem; font-weight:700; color:#1a237e; }
+.stat-card .stat-label { color:#666; font-size:.9rem; margin-top:5px; }
+.stat-card.green{border-top-color:#4caf50}.stat-card.green .stat-number{color:#4caf50}
+.stat-card.blue{border-top-color:#2196f3}.stat-card.blue .stat-number{color:#2196f3}
+.stat-card.orange{border-top-color:#ff9800}.stat-card.orange .stat-number{color:#ff9800}
+
+/* ===== CLASS TABS ===== */
+.class-tabs { display:flex; gap:8px; margin-bottom:20px; flex-wrap:wrap; }
+.class-tab { padding:8px 20px; border:2px solid #1a237e; border-radius:25px; background:transparent; color:#1a237e; font-weight:600; cursor:pointer; transition:.3s; }
+.class-tab:hover, .class-tab.active { background:#1a237e; color:#fff; }
+
+/* ===== SEARCH BOX ===== */
+.search-box { position:relative; margin-bottom:20px; }
+.search-box input { width:100%; padding:12px 15px 12px 45px; border:2px solid #ddd; border-radius:8px; font-size:1rem; }
+.search-box .search-icon { position:absolute; left:15px; top:12px; color:#999; }
+
+/* ===== EMBED ===== */
+.embed-container iframe { width:100%; border:none; min-height:700px; border-radius:12px; }
+.embed-placeholder { background:#f8f9fa; border:3px dashed #ccc; border-radius:12px; padding:60px 30px; text-align:center; color:#888; }
+.embed-placeholder .embed-icon { font-size:4rem; margin-bottom:15px; }
+
+/* ===== MODAL & TOAST ===== */
+.modal-overlay { display:none; position:fixed; inset:0; background:rgba(0,0,0,.5); z-index:1000; justify-content:center; align-items:center; }
+.modal-overlay.show { display:flex; }
+.modal { background:#fff; border-radius:16px; padding:35px; max-width:500px; width:90%; text-align:center; animation:modalIn .3s ease; }
+@keyframes modalIn { from{transform:scale(.8);opacity:0;} to{transform:scale(1);opacity:1;} }
+.modal .modal-icon { font-size:4rem; margin-bottom:15px; }
+.modal h3 { color:#1a237e; margin-bottom:10px; }
+.modal p { color:#666; margin-bottom:20px; white-space:pre-line; }
+.toast { position:fixed; bottom:30px; right:30px; background:#4caf50; color:#fff; padding:15px 25px; border-radius:10px; font-weight:600; box-shadow:0 4px 15px rgba(0,0,0,.2); transform:translateX(400px); transition:.4s; z-index:2000; }
+.toast.show { transform:translateX(0); }
+.toast.error { background:#f44336; }
+
+.footer { background:#1a237e; color:#fff; text-align:center; padding:25px; margin-top:40px; }
+.footer p { opacity:.8; font-size:.9rem; }
+
+@media (max-width:768px) {
+  .form-row { grid-template-columns:1fr; }
+  .header h1 { font-size:1.3rem; }
+  .total-section { flex-direction:column; text-align:center; gap:10px; }
+  .nav a { padding:12px 12px; font-size:.82rem; }
+  .btn-admin { position:static; margin-top:10px; }
+}
+@media print { .nav,.btn-group,.footer,.btn-admin{display:none!important;} .section{display:block!important;} .card{box-shadow:none;border:1px solid #ddd;} }
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<div class="header">
+  <div class="logo-icon">📋</div>
+  <h1>Sistem Penilaian Praktek Kerja Lapangan (PKL)</h1>
+  <p>Form Evaluasi & Kumpulan Jurnal Per Kelas</p>
+  <button class="btn-admin" id="btnAdmin" onclick="toggleAdmin()">🔐 Mode Admin</button>
+</div>
+
+<!-- NAV -->
+<nav class="nav">
+  <a class="active" data-section="form-penilaian">📝 Form Penilaian</a>
+  <a data-section="rekap-nilai">📊 Rekap Nilai</a>
+  <a data-section="jurnal-kelas">📚 Jurnal Per Kelas</a>
+  <a data-section="google-form">🔗 Google Form</a>
+  <a class="admin-only" data-section="data-master">🗄️ Data Master</a>
+</nav>
+
+<div class="container">
+
+<!-- ==================== SECTION 1: FORM PENILAIAN ==================== -->
+<div class="section active" id="form-penilaian">
+
+  <div class="card">
+    <h2><span>👤</span> Data Penguji & Siswa</h2>
+
+    <div class="form-row">
+      <div class="form-group">
+        <label>Nama Penguji: <span class="required">*</span>
+          <span class="filter-info">🔽 Searchable</span>
+          <span class="data-count" id="countPenguji">0 data</span>
+        </label>
+        <div class="searchable-select" id="ss-penguji"></div>
+      </div>
+      <div class="form-group">
+        <label>Nama Siswa Bimbingan: <span class="required">*</span>
+          <span class="filter-info">🔽 Searchable</span>
+          <span class="data-count" id="countSiswa">0 data</span>
+        </label>
+        <div class="searchable-select" id="ss-siswa"></div>
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label>Nama Tempat DU/DI: <span class="required">*</span>
+        <span class="filter-info">🔽 Searchable</span>
+        <span class="data-count" id="countTempat">0 data</span>
+      </label>
+      <div class="searchable-select" id="ss-tempat"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2><span>✅</span> Indikator Penilaian PKL</h2>
+    <p style="color:#666;margin-bottom:20px;font-size:.9rem;">Centang indikator yang dipenuhi siswa. Masing-masing bernilai 20 poin (maks 100).</p>
+
+    <ul class="indikator-list">
+      <li class="indikator-item"><input type="checkbox" id="ind-A" data-score="20" onchange="hitungTotal()"><span class="indikator-label">A</span><span class="indikator-desc">Kehadiran & Kedisiplinan — hadir tepat waktu, mematuhi aturan</span><span class="indikator-score">20</span></li>
+      <li class="indikator-item"><input type="checkbox" id="ind-B" data-score="20" onchange="hitungTotal()"><span class="indikator-label">B</span><span class="indikator-desc">Kinerja & Produktivitas — menyelesaikan tugas dengan baik</span><span class="indikator-score">20</span></li>
+      <li class="indikator-item"><input type="checkbox" id="ind-C" data-score="20" onchange="hitungTotal()"><span class="indikator-label">C</span><span class="indikator-desc">Sikap & Etika Kerja — profesional dan sopan di lingkungan kerja</span><span class="indikator-score">20</span></li>
+      <li class="indikator-item"><input type="checkbox" id="ind-D" data-score="20" onchange="hitungTotal()"><span class="indikator-label">D</span><span class="indikator-desc">Kerjasama Tim — mampu bekerja sama dengan rekan & atasan</span><span class="indikator-score">20</span></li>
+      <li class="indikator-item"><input type="checkbox" id="ind-E" data-score="20" onchange="hitungTotal()"><span class="indikator-label">E</span><span class="indikator-desc">Laporan & Dokumentasi — menyusun laporan lengkap & sistematis</span><span class="indikator-score">20</span></li>
+    </ul>
+
+    <div class="total-section">
+      <div>
+        <div class="total-label">Total Skor Indikator</div>
+        <div class="total-max">Maksimal: 100</div>
+      </div>
+      <div>
+        <div class="total-value" id="totalScore">0</div>
+        <div id="gradeBadge" class="grade-badge grade-E" style="display:none;"></div>
+      </div>
+    </div>
+
+    <div class="btn-group">
+      <button class="btn btn-primary" onclick="simpanPenilaian()">💾 Simpan Penilaian</button>
+      <button class="btn btn-outline" onclick="resetForm()">🔄 Reset Form</button>
+      <button class="btn btn-success" onclick="window.print()">🖨️ Cetak</button>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== SECTION 2: REKAP ==================== -->
+<div class="section" id="rekap-nilai">
+  <div class="stats-grid">
+    <div class="stat-card"><div class="stat-number" id="statTotal">0</div><div class="stat-label">Total Siswa Dinilai</div></div>
+    <div class="stat-card green"><div class="stat-number" id="statLulus">0</div><div class="stat-label">Lulus (A & B)</div></div>
+    <div class="stat-card orange"><div class="stat-number" id="statRemedial">0</div><div class="stat-label">Perlu Perbaikan</div></div>
+    <div class="stat-card blue"><div class="stat-number" id="statRataRata">0</div><div class="stat-label">Rata-rata Skor</div></div>
+  </div>
+
+  <div class="card">
+    <h2><span>📊</span> Rekap Hasil Penilaian PKL</h2>
+    <div class="search-box"><span class="search-icon">🔍</span><input type="text" id="searchRekap" placeholder="Cari nama siswa..." oninput="filterRekap()"></div>
+    <div class="table-wrapper">
+      <table><thead><tr><th>No</th><th>Nama Siswa</th><th>Tempat DU/DI</th><th>Penguji</th><th>A</th><th>B</th><th>C</th><th>D</th><th>E</th><th>Total</th><th>Grade</th></tr></thead>
+      <tbody id="rekapBody"><tr><td colspan="11" style="text-align:center;color:#999;padding:30px;">Belum ada data penilaian.</td></tr></tbody></table>
+    </div>
+    <div class="btn-group">
+      <button class="btn btn-success" onclick="exportRekap()">📤 Export CSV</button>
+      <button class="btn btn-danger" onclick="clearRekap()">🗑️ Hapus Semua Rekap</button>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== SECTION 3: JURNAL ==================== -->
+<div class="section" id="jurnal-kelas">
+  <div class="card">
+    <h2><span>📚</span> Kumpulan Jurnal Per Kelas</h2>
+    <div class="class-tabs" id="classTabs"></div>
+    <div class="table-wrapper">
+      <table><thead><tr><th>No</th><th>Nama</th><th>A</th><th>B</th><th>C</th><th>D</th><th>E</th><th>Total</th><th>Keterangan</th></tr></thead>
+      <tbody id="jurnalBody"></tbody></table>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== SECTION 4: GOOGLE FORM ==================== -->
+<div class="section" id="google-form">
+  <div class="card">
+    <h2><span>🔗</span> Google Form Kumpulan Jurnal</h2>
+    <p style="color:#666;margin-bottom:20px;">Masukkan URL embed Google Form untuk menampilkan form pengumpulan jurnal.</p>
+    <div class="form-group"><label>Link Embed Google Form:</label><input type="text" id="googleFormUrl" placeholder="https://docs.google.com/forms/d/e/.../viewform?embedded=true" style="width:100%;padding:12px 15px;border:2px solid #ddd;border-radius:8px;"></div>
+    <div class="btn-group" style="margin-bottom:25px;"><button class="btn btn-primary" onclick="loadGoogleForm()">📥 Muat Google Form</button></div>
+    <div id="embedArea"><div class="embed-placeholder"><div class="embed-icon">📋</div><h3>Google Form Belum Dimuat</h3><p>Masukkan URL embed lalu klik "Muat Google Form"</p></div></div>
+  </div>
+</div>
+
+<!-- ==================== SECTION 5: DATA MASTER (ADMIN) ==================== -->
+<div class="section" id="data-master">
+  <div class="card admin-card">
+    <h2><span>🗄️</span> Data Master — Penguji, Siswa, Tempat DU/DI</h2>
+    <p style="color:#666;margin-bottom:20px;">Upload file <b>Excel/CSV/JSON</b> atau paste massal untuk mengisi daftar dropdown. Cocok untuk data <b>ribuan</b>.</p>
+
+    <!-- Pilih kategori -->
+    <div class="form-group">
+      <label>Pilih Kategori Data:</label>
+      <div class="class-tabs">
+        <button class="class-tab active" onclick="setKategori(this,'penguji')">👤 Penguji</button>
+        <button class="class-tab" onclick="setKategori(this,'siswa')">🎓 Siswa</button>
+        <button class="class-tab" onclick="setKategori(this,'tempat')">🏢 Tempat DU/DI</button>
+      </div>
+    </div>
+
+    <!-- Dropzone Upload -->
+    <div class="dropzone" id="dropzone" onclick="document.getElementById('fileInput').click()">
+      <div class="dz-icon">📂</div>
+      <p><b>Klik atau drag & drop</b> file Excel (.xlsx/.xls), CSV, atau JSON di sini</p>
+      <p style="font-size:.8rem;color:#999;margin-top:5px;">Kolom yang dikenali: "Nama", "Penguji", "Siswa", "Tempat", "DU/DI"</p>
+      <input type="file" id="fileInput" accept=".xlsx,.xls,.csv,.json" onchange="handleFile(this.files[0])">
+    </div>
+
+    <!-- Preview hasil import -->
+    <div class="import-preview" id="importPreview">
+      <b>📋 Preview Data:</b> <span id="previewCount"></span>
+      <div class="preview-list" id="previewList"></div>
+      <div class="btn-group">
+        <button class="btn btn-success btn-sm" onclick="applyImport('replace')">✅ Ganti Semua</button>
+        <button class="btn btn-primary btn-sm" onclick="applyImport('append')">➕ Tambahkan ke Data Lama</button>
+        <button class="btn btn-outline btn-sm" onclick="cancelImport()">❌ Batal</button>
+      </div>
+    </div>
+
+    <!-- Paste manual -->
+    <div class="form-group" style="margin-top:25px;">
+      <label>⚡ Import Massal via Paste (satu nama per baris):</label>
+      <textarea class="bulk" id="bulkImport" rows="6" placeholder="Bu Sari&#10;Pak Budi&#10;Bu Ani&#10;..."></textarea>
+      <button class="btn btn-sm btn-primary" style="margin-top:10px;" onclick="importBulk()">📥 Import ke Daftar</button>
+    </div>
+
+    <!-- Daftar saat ini -->
+    <div class="form-group" style="margin-top:25px;">
+      <label>📜 Daftar Saat Ini (<span id="currentListCount">0</span> item):</label>
+      <div class="preview-list" id="currentList" style="max-height:200px;overflow-y:auto;background:#f8f9fa;padding:10px;border-radius:8px;font-size:.85rem;"></div>
+      <div class="btn-group">
+        <button class="btn btn-sm btn-warning" onclick="downloadTemplate()">⬇️ Download Template CSV</button>
+        <button class="btn btn-sm btn-danger" onclick="clearMaster()">🗑️ Kosongkan Kategori Ini</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+</div>
+
+<!-- FOOTER -->
+<div class="footer"><p>© 2026 Sistem Penilaian PKL — Dibuat untuk kegiatan Praktek Kerja Lapangan</p></div>
+
+<!-- MODAL -->
+<div class="modal-overlay" id="modalOverlay">
+  <div class="modal">
+    <div class="modal-icon" id="modalIcon">✅</div>
+    <h3 id="modalTitle"></h3>
+    <p id="modalMessage"></p>
+    <button class="btn btn-primary" onclick="closeModal()">Tutup</button>
+  </div>
+</div>
+
+<!-- TOAST -->
+<div class="toast" id="toast"></div>
+
+<script>
+/* =========================================================
+   KONFIGURASI ADMIN — GANTI PASSWORD SESUAI KEBUTUHAN ANDA
+   ========================================================= */
+const ADMIN_PASSWORD = "admin123";
+
+/* =========================================================
+   DATA MASTER (tersimpan di localStorage)
+   ========================================================= */
+const STORAGE_KEY = "pkl_data_master_v1";
+const REKAP_KEY   = "pkl_rekap_v1";
+
+let master = {
+  penguji: ["Bu Sari, S.Pd","Pak Budi, S.T","Bu Ani, S.Kom","Pak Joko, S.Pd","Bu Rina, S.M"],
+  siswa:   ["Ahmad Rizki","Siti Nurhaliza","Budi Santoso","Dewi Lestari","Eko Prasetyo","Fitriani","Galih Pratama","Hani Safitri"],
+  tempat:  ["PT. Maju Jaya","CV. Berkah Sentosa","PT. Teknologi Nusantara","UD. Sumber Rejeki","PT. Digital Kreatif","RS. Sehat Sentosa"]
+};
+let dataPenilaian = [];
+let currentKategori = "penguji";
+let pendingImport = [];
+let currentKelas = "XII-RPL1";
+
+/* =========================================================
+   PERSISTENCE
+   ========================================================= */
+function saveMaster() { localStorage.setItem(STORAGE_KEY, JSON.stringify(master)); }
+function loadMaster() {
+  const raw = localStorage.getItem(STORAGE_KEY);
+  if (raw) { try { master = JSON.parse(raw); } catch(e){} }
+}
+function saveRekap() { localStorage.setItem(REKAP_KEY, JSON.stringify(dataPenilaian)); }
+function loadRekap() {
+  const raw = localStorage.getItem(REKAP_KEY);
+  if (raw) { try { dataPenilaian = JSON.parse(raw); } catch(e){} }
+}
+
+/* =========================================================
+   SEARCHABLE COMBOBOX (untuk ribuan data)
+   ========================================================= */
+function buildSearchable(id, listKey) {
+  const wrap = document.getElementById(id);
+  wrap.innerHTML = `
+    <input type="text" class="ss-input" autocomplete="off" placeholder="Ketik untuk mencari...">
+    <span class="ss-arrow">🔽</span>
+    <div class="ss-dropdown"></div>`;
+  const input = wrap.querySelector(".ss-input");
+  const dd = wrap.querySelector(".ss-dropdown");
+  let hlIndex = -1;
+
+  function render(filter) {
+    const list = master[listKey] || [];
+    const q = (filter||"").toLowerCase();
+    const matches = q ? list.filter(x => x.toLowerCase().includes(q)) : list;
+    const LIMIT = 50;
+    const shown = matches.slice(0, LIMIT);
+    if (shown.length === 0) {
+      dd.innerHTML = `<div class="ss-empty">Tidak ada data ditemukan</div>`;
+    } else {
+      dd.innerHTML = shown.map(item => {
+        const idx = item.toLowerCase().indexOf(q);
+        let html = item;
+        if (q && idx >= 0) html = item.slice(0,idx) + "<mark>" + item.slice(idx,idx+q.length) + "</mark>" + item.slice(idx+q.length);
+        return `<div class="ss-option" data-val="${item.replace(/"/g,'&quot;')}">${html}</div>`;
+      }).join("") + (matches.length > LIMIT ? `<div class="ss-more">+${matches.length-LIMIT} lainnya, ketik lebih spesifik...</div>` : "");
+    }
+    hlIndex = -1;
+  }
+
+  input.addEventListener("focus", () => { render(input.value); dd.classList.add("open"); });
+  input.addEventListener("input", () => { render(input.value); dd.classList.add("open"); });
+  input.addEventListener("blur", () => setTimeout(()=>dd.classList.remove("open"), 200));
+  input.addEventListener("keydown", e => {
+    const opts = dd.querySelectorAll(".ss-option");
+    if (e.key === "ArrowDown") { e.preventDefault(); hlIndex = Math.min(hlIndex+1, opts.length-1); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); hlIndex = Math.max(hlIndex-1, 0); }
+    else if (e.key === "Enter" && hlIndex >= 0 && opts[hlIndex]) { input.value = opts[hlIndex].dataset.val; dd.classList.remove("open"); return; }
+    else if (e.key === "Escape") { dd.classList.remove("open"); return; }
+    opts.forEach((o,i)=>o.classList.toggle("hl", i===hlIndex));
+    if (hlIndex>=0 && opts[hlIndex]) opts[hlIndex].scrollIntoView({block:"nearest"});
+  });
+  dd.addEventListener("mousedown", e => {
+    const opt = e.target.closest(".ss-option");
+    if (opt) { input.value = opt.dataset.val; dd.classList.remove("open"); }
+  });
+
+  return { getValue: () => input.value.trim(), reset: () => { input.value=""; } };
+}
+
+const ssPenguji = buildSearchable("ss-penguji","penguji");
+const ssSiswa   = buildSearchable("ss-siswa","siswa");
+const ssTempat  = buildSearchable("ss-tempat","tempat");
+
+function refreshCounts() {
+  document.getElementById("countPenguji").textContent = (master.penguji||[]).length + " data";
+  document.getElementById("countSiswa").textContent   = (master.siswa||[]).length + " data";
+  document.getElementById("countTempat").textContent  = (master.tempat||[]).length + " data";
+  renderCurrentList();
+}
+
+/* =========================================================
+   NAVIGASI
+   ========================================================= */
+document.querySelectorAll(".nav a").forEach(link => {
+  link.addEventListener("click", e => {
+    e.preventDefault();
+    document.querySelectorAll(".nav a").forEach(l=>l.classList.remove("active"));
+    link.classList.add("active");
+    document.querySelectorAll(".section").forEach(s=>s.classList.remove("active"));
+    document.getElementById(link.dataset.section).classList.add("active");
+  });
+});
+
+/* =========================================================
+   MODE ADMIN
+   ========================================================= */
+function toggleAdmin() {
+  if (document.body.classList.contains("admin-mode")) {
+    document.body.classList.remove("admin-mode");
+    document.getElementById("btnAdmin").classList.remove("on");
+    document.getElementById("btnAdmin").textContent = "🔐 Mode Admin";
+    showToast("Mode Admin dinonaktifkan");
+    return;
+  }
+  const pass = prompt("Masukkan password admin:");
+  if (pass === ADMIN_PASSWORD) {
+    document.body.classList.add("admin-mode");
+    document.getElementById("btnAdmin").classList.add("on");
+    document.getElementById("btnAdmin").textContent = "🔓 Admin Aktif";
+    showToast("✅ Mode Admin aktif");
+    // pindah ke tab data master
+    document.querySelector('[data-section="data-master"]').click();
+  } else if (pass !== null) {
+    showToast("Password salah!", true);
+  }
+}
+
+/* =========================================================
+   DATA MASTER: UPLOAD FILE
+   ========================================================= */
+const dz = document.getElementById("dropzone");
+const fi = document.getElementById("fileInput");
+["dragover","dragleave","drop"].forEach(ev => dz.addEventListener(ev, e => {
+  e.preventDefault();
+  dz.classList.toggle("dragover", ev==="dragover");
+  if (ev==="drop" && e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+}));
+
+function handleFile(file) {
+  if (!file) return;
+  const ext = file.name.split(".").pop().toLowerCase();
+  const reader = new FileReader();
+  reader.onload = e => {
+    let rows = [];
+    try {
+      if (ext === "json") {
+        const data = JSON.parse(e.target.result);
+        rows = Array.isArray(data) ? data : (data[currentKategori] || []);
+      } else if (ext === "csv") {
+        rows = parseCSV(e.target.result);
+      } else if (ext === "xlsx" || ext === "xls") {
+        const wb = XLSX.read(e.target.result, {type:"binary"});
+        const ws = wb.Sheets[wb.SheetNames[0]];
+        rows = XLSX.utils.sheet_to_json(ws, {header:1}); // array of arrays
+      } else { showToast("Format file tidak didukung", true); return; }
+    } catch(err) { showToast("Gagal membaca file: " + err.message, true); return; }
+
+    const cleaned = extractNames(rows).filter(Boolean);
+    if (cleaned.length === 0) { showToast("Tidak ada data valid ditemukan", true); return; }
+
+    pendingImport = cleaned;
+    showPreview(cleaned);
+    showToast(`📥 ${cleaned.length} data terbaca dari file`);
+  };
+  if (ext === "xlsx" || ext === "xls") reader.readAsBinaryString(file);
+  else reader.readAsText(file);
+}
+
+function parseCSV(text) {
+  return text.split(/\r?\n/).map(line => line.split(/[,;\t]/));
+}
+
+function extractNames(rows) {
+  // rows: array of arrays ATAU array of strings ATAU array of objects
+  const out = [];
+  rows.forEach(r => {
+    if (typeof r === "string") { if (r.trim()) out.push(r.trim()); return; }
+    if (Array.isArray(r)) {
+      // cari kolom yang header-nya cocok, ambil kolom pertama yang bukan angka/header
+      const val = r.find(c => c !== undefined && c !== null && String(c).trim() !== "" && !/^(nama|penguji|siswa|tempat|du|di|no|nomor)$/i.test(String(c).trim()));
+      if (val) out.push(String(val).trim());
+    } else if (r && typeof r === "object") {
+      const keys = Object.keys(r);
+      const key = keys.find(k => /nama|penguji|siswa|tempat|du|di/i.test(k)) || keys[0];
+      if (r[key]) out.push(String(r[key]).trim());
+    }
+  });
+  // hapus duplikat
+  return [...new Set(out)];
+}
+
+function showPreview(list) {
+  document.getElementById("importPreview").classList.add("show");
+  document.getElementById("previewCount").textContent = `${list.length} item ditemukan`;
+  document.getElementById("previewList").innerHTML = list.slice(0,100).map((n,i)=>`${i+1}. ${n}`).join("<br>") + (list.length>100 ? `<br>... +${list.length-100} lainnya` : "");
+}
+function cancelImport() {
+  pendingImport = [];
+  document.getElementById("importPreview").classList.remove("show");
+  fi.value = "";
+}
+function applyImport(mode) {
+  if (!pendingImport.length) return;
+  if (mode === "replace") master[currentKategori] = [...pendingImport];
+  else master[currentKategori] = [...new Set([...(master[currentKategori]||[]), ...pendingImport])];
+  saveMaster();
+  refreshCounts();
+  showToast(`✅ ${pendingImport.length} data ${mode==="replace"?"mengganti":"ditambahkan ke"} kategori ${currentKategori}`);
+  cancelImport();
+}
+
+/* =========================================================
+   DATA MASTER: PASTE MASSAL
+   ========================================================= */
+function importBulk() {
+  const text = document.getElementById("bulkImport").value.trim();
+  if (!text) { showToast("Paste data terlebih dahulu!", true); return; }
+  const lines = [...new Set(text.split(/\r?\n/).map(l=>l.trim()).filter(Boolean))];
+  master[currentKategori] = [...new Set([...(master[currentKategori]||[]), ...lines])];
+  saveMaster();
+  refreshCounts();
+  document.getElementById("bulkImport").value = "";
+  showToast(`✅ Berhasil import ${lines.length} data ke ${currentKategori}`);
+}
+
+/* =========================================================
+   DATA MASTER: KATEGORI & LIST
+   ========================================================= */
+function setKategori(btn, key) {
+  document.querySelectorAll("#data-master .class-tab").forEach(t=>t.classList.remove("active"));
+  btn.classList.add("active");
+  currentKategori = key;
+  renderCurrentList();
+}
+function renderCurrentList() {
+  const list = master[currentKategori] || [];
+  document.getElementById("currentListCount").textContent = list.length;
+  document.getElementById("currentList").innerHTML = list.length
+    ? list.map((n,i)=>`${i+1}. ${n}`).join("<br>")
+    : "<i>Belum ada data.</i>";
+}
+function clearMaster() {
+  if (!confirm(`Kosongkan daftar ${currentKategori}?`)) return;
+  master[currentKategori] = [];
+  saveMaster(); refreshCounts();
+  showToast("Daftar dikosongkan");
+}
+function downloadTemplate() {
+  const header = currentKategori === "penguji" ? "Nama Penguji" : currentKategori === "siswa" ? "Nama Siswa" : "Nama Tempat DU/DI";
+  const csv = header + "\n" + (master[currentKategori]||[]).join("\n");
+  const blob = new Blob([csv], {type:"text/csv;charset=utf-8;"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `template_${currentKategori}.csv`;
+  a.click();
+}
+
+/* =========================================================
+   FORM PENILAIAN
+   ========================================================= */
+function toggleIndikator(item) {
+  const cb = item.querySelector("input[type=checkbox]");
+  if (event && event.target.type !== "checkbox") cb.checked = !cb.checked;
+  item.classList.toggle("selected", cb.checked);
+  hitungTotal();
+}
+document.querySelectorAll(".indikator-item").forEach(item => {
+  item.addEventListener("click", e => { if (e.target.type !== "checkbox") toggleIndikator(item); });
+});
+
+function hitungTotal() {
+  let total = 0;
+  document.querySelectorAll(".indikator-item input[type=checkbox]").forEach(cb => {
+    if (cb.checked) total += parseInt(cb.dataset.score);
+    cb.closest(".indikator-item").classList.toggle("selected", cb.checked);
+  });
+  document.getElementById("totalScore").textContent = total;
+  const badge = document.getElementById("gradeBadge");
+  badge.style.display = "inline-block";
+  const grade = total>=80?"A":total>=60?"B":total>=40?"C":total>=20?"D":"E";
+  badge.textContent = "Grade: " + grade;
+  badge.className = "grade-badge grade-" + grade;
+}
+
+function simpanPenilaian() {
+  const penguji = ssPenguji.getValue();
+  const siswa   = ssSiswa.getValue();
+  const tempat  = ssTempat.getValue();
+  if (!penguji || !siswa || !tempat) { showToast("Lengkapi Penguji, Siswa, dan Tempat DU/DI!", true); return; }
+
+  const scores = {}; let total = 0;
+  ["A","B","C","D","E"].forEach(L => {
+    const cb = document.getElementById("ind-"+L);
+    scores[L] = cb.checked ? parseInt(cb.dataset.score) : 0;
+    total += scores[L];
+  });
+  const grade = total>=80?"A":total>=60?"B":total>=40?"C":total>=20?"D":"E";
+  dataPenilaian.push({ siswa, tempat, penguji, scores, total, grade, timestamp: new Date().toLocaleString("id-ID") });
+  saveRekap();
+  updateRekapTable(); updateStats(); updateJurnalTable();
+  showModal("✅","Penilaian Berhasil Disimpan!",`Siswa: ${siswa}\nTotal: ${total}/100\nGrade: ${grade}`);
+}
+
+function resetForm() {
+  ssPenguji.reset(); ssSiswa.reset(); ssTempat.reset();
+  document.querySelectorAll(".indikator-item input[type=checkbox]").forEach(cb=>{cb.checked=false;cb.closest(".indikator-item").classList.remove("selected");});
+  document.getElementById("totalScore").textContent = "0";
+  document.getElementById("gradeBadge").style.display = "none";
+  showToast("Form direset");
+}
+
+/* =========================================================
+   REKAP
+   ========================================================= */
+function updateRekapTable() {
+  const tbody = document.getElementById("rekapBody");
+  if (!dataPenilaian.length) { tbody.innerHTML = `<tr><td colspan="11" style="text-align:center;color:#999;padding:30px;">Belum ada data penilaian.</td></tr>`; return; }
+  tbody.innerHTML = dataPenilaian.map((r,i)=>`
+    <tr>
+      <td>${i+1}</td>
+      <td style="text-align:left;font-weight:600;">${r.siswa}</td>
+      <td style="text-align:left;">${r.tempat}</td>
+      <td>${r.penguji}</td>
+      ${["A","B","C","D","E"].map(L=>`<td class="score-cell ${r.scores[L]?'score-'+L:''}">${r.scores[L]?'✓':'—'}</td>`).join("")}
+      <td class="score-cell" style="font-size:1.15rem;">${r.total}</td>
+      <td><span class="grade-badge grade-${r.grade}" style="font-size:.85rem;padding:4px 12px;">${r.grade}</span></td>
+    </tr>`).join("");
+}
+function updateStats() {
+  const t = dataPenilaian.length;
+  const lulus = dataPenilaian.filter(r=>r.grade==="A"||r.grade==="B").length;
+  const rem = t - lulus;
+  const avg = t ? Math.round(dataPenilaian.reduce((s,r)=>s+r.total,0)/t) : 0;
+  document.getElementById("statTotal").textContent = t;
+  document.getElementById("statLulus").textContent = lulus;
+  document.getElementById("statRemedial").textContent = rem;
+  document.getElementById("statRataRata").textContent = avg;
+}
+function filterRekap() {
+  const q = document.getElementById("searchRekap").value.toLowerCase();
+  document.querySelectorAll("#rekapBody tr").forEach(r => r.style.display = r.textContent.toLowerCase().includes(q) ? "" : "none");
+}
+function exportRekap() {
+  if (!dataPenilaian.length) { showToast("Tidak ada data untuk diexport", true); return; }
+  let csv = "No,Nama Siswa,Tempat DU/DI,Penguji,A,B,C,D,E,Total,Grade,Waktu\n";
+  dataPenilaian.forEach((r,i)=>{
+    csv += `${i+1},"${r.siswa}","${r.tempat}","${r.penguji}",${r.scores.A},${r.scores.B},${r.scores.C},${r.scores.D},${r.scores.E},${r.total},${r.grade},"${r.timestamp}"\n`;
+  });
+  const blob = new Blob([csv], {type:"text/csv;charset=utf-8;"});
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "rekap_pkl.csv"; a.click();
+}
+function clearRekap() {
+  if (!confirm("Hapus SEMUA data rekap penilaian?")) return;
+  dataPenilaian = []; saveRekap();
+  updateRekapTable(); updateStats(); updateJurnalTable();
+  showToast("Rekap dikosongkan");
+}
+
+/* =========================================================
+   JURNAL PER KELAS
+   ========================================================= */
+const dataSiswaKelas = {
+  "XII-RPL1": ["Ahmad Rizki","Siti Nurhaliza","Budi Santoso","Dewi Lestari","Eko Prasetyo"],
+  "XII-RPL2": ["Fitriani","Galih Pratama","Hani Safitri","Irfan Hakim"],
+  "XII-TKJ1": ["Kevin Sanjaya","Lina Marlina","Muh. Fajar","Nadia Putri"],
+  "XII-TKJ2": ["Oscar Lawalata","Putri Ayu","Qori Andini"],
+  "XII-MM1":  ["Rizky Ramadhan","Salsaabila","Taufik Hidayat","Umi Kalsum"]
+};
+function buildClassTabs() {
+  const wrap = document.getElementById("classTabs");
+  wrap.innerHTML = Object.keys(dataSiswaKelas).map((k,i)=>`<button class="class-tab ${i===0?'active':''}" onclick="pilihKelas(this,'${k}')">${k}</button>`).join("");
+}
+function pilihKelas(btn, kelas) {
+  document.querySelectorAll("#jurnal-kelas .class-tab").forEach(t=>t.classList.remove("active"));
+  btn.classList.add("active");
+  currentKelas = kelas;
+  updateJurnalTable();
+}
+function updateJurnalTable() {
+  const tbody = document.getElementById("jurnalBody");
+  const list = dataSiswaKelas[currentKelas] || [];
+  tbody.innerHTML = list.map((nama,i)=>{
+    const r = dataPenilaian.find(x=>x.siswa===nama);
+    const cell = L => r ? (r.scores[L] ? `<span class="score-${L}">✓</span>` : "—") : "—";
+    const ket = r ? (r.grade==="A"||r.grade==="B" ? "Lulus" : "Perlu Perbaikan") : "Belum Dinilai";
+    return `<tr><td>${i+1}</td><td style="text-align:left;font-weight:600;">${nama}</td>
+      <td class="score-cell">${cell("A")}</td><td class="score-cell">${cell("B")}</td>
+      <td class="score-cell">${cell("C")}</td><td class="score-cell">${cell("D")}</td>
+      <td class="score-cell">${cell("E")}</td><td class="score-cell">${r?r.total:"—"}</td>
+      <td><span class="grade-badge ${r?'grade-'+r.grade:'grade-E'}" style="font-size:.8rem;padding:3px 10px;">${ket}</span></td></tr>`;
+  }).join("");
+}
+
+/* =========================================================
+   GOOGLE FORM
+   ========================================================= */
+function loadGoogleForm() {
+  const url = document.getElementById("googleFormUrl").value.trim();
+  if (!url) { showToast("Masukkan URL Google Form!", true); return; }
+  let embed = url;
+  if (url.includes("/viewform") && !url.includes("embedded=true")) embed = url + (url.includes("?")?"&":"?") + "embedded=true";
+  document.getElementById("embedArea").innerHTML = `<div class="embed-container"><iframe src="${embed}"></iframe></div>`;
+  showToast("Google Form dimuat");
+}
+
+/* =========================================================
+   MODAL & TOAST
+   ========================================================= */
+function showModal(icon, title, msg) {
+  document.getElementById("modalIcon").textContent = icon;
+  document.getElementById("modalTitle").textContent = title;
+  document.getElementById("modalMessage").textContent = msg;
+  document.getElementById("modalOverlay").classList.add("show");
+}
+function closeModal() { document.getElementById("modalOverlay").classList.remove("show"); }
+document.getElementById("modalOverlay").addEventListener("click", e => { if (e.target.id==="modalOverlay") closeModal(); });
+
+function showToast(msg, isError=false) {
+  const t = document.getElementById("toast");
+  t.textContent = msg;
+  t.className = "toast" + (isError ? " error" : "");
+  setTimeout(()=>t.classList.add("show"), 10);
+  setTimeout(()=>t.classList.remove("show"), 3000);
+}
+
+/* =========================================================
+   INIT
+   ========================================================= */
+loadMaster();
+loadRekap();
+refreshCounts();
+buildClassTabs();
+updateRekapTable();
+updateStats();
+updateJurnalTable();
+</script>
+</body>
+</html>
